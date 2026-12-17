@@ -1,6 +1,6 @@
 # MyOwnHarness
 
-Единый набор Agent Skills для Claude Code и OpenAI Codex: документация баз данных, коммиты по задачам и подготовка релизов. Репозиторий служит плагином и маркетплейсом. Общие инструкции хранятся в одном каталоге `skills/`; платформозависимые расширения устанавливаются отдельно.
+Единый набор Agent Skills для Claude Code и OpenAI Codex: документация баз данных, коммиты по задачам, подготовка релизов и стиль production-кода на Python. Репозиторий служит плагином и маркетплейсом. Общие инструкции хранятся в одном каталоге `skills/`; платформозависимые расширения устанавливаются отдельно.
 
 ## Совместимость
 
@@ -9,6 +9,7 @@
 | [`write-db-doc`](skills/write-db-doc/SKILL.md) | Да | Да | Описание БД на русском по ГОСТ, словарь данных и ER-диаграмма из DDL |
 | [`commit-push-task`](skills/commit-push-task/SKILL.md) | Да | Да | Коммит `Resolve: #N` со списком изменений, push и обновление существующего MR/PR |
 | [`release-tag`](skills/release-tag/SKILL.md) | Да | Да | Анализ изменений, SemVer, проверка OpenAPI, русские release notes; публикация только по запросу на реальный релиз |
+| [`python-code-style`](skills/python-code-style/SKILL.md) | Да | Да | Стиль production-кода на Python: типизация, DDD-слои, исключения, async, логирование, тесты; готовые конфиги Ruff для сервисов и библиотек |
 | [`mtuci-design-system`](design-systems/mtuci-design-system/README.md) | Ресурсы | Ресурсы | Общие токены, шрифты, компоненты и изображения для презентаций МТУСИ |
 | [`lofi-plan`](platforms/claude/lofi-plan/README.md) | Отдельный мод | Нет | Прогресс формирования и выполнения плана под полем ввода |
 | [`lofi-usage`](platforms/claude/lofi-usage/README.md) | Отдельный мод | Нет | Контекст и лимиты 5h/7d над полем ввода |
@@ -27,6 +28,10 @@ MyOwnHarness/
 │   └── marketplace.json           # три независимых пакета
 ├── skills/
 │   ├── commit-push-task/SKILL.md
+│   ├── python-code-style/
+│   │   ├── SKILL.md
+│   │   ├── references/
+│   │   └── assets/            # конфиги Ruff: сервис и библиотека
 │   ├── release-tag/SKILL.md
 │   └── write-db-doc/
 │       ├── SKILL.md
@@ -61,7 +66,7 @@ MyOwnHarness/
 /plugin install my-own-harness@my-own-harness
 ```
 
-Устанавливается только основной плагин с тремя общими скиллами. Например, явный вызов скилла: `/my-own-harness:write-db-doc`. Для приватного репозитория требуется доступ к GitHub.
+Устанавливается только основной плагин с четырьмя общими скиллами. Например, явный вызов скилла: `/my-own-harness:write-db-doc`. Для приватного репозитория требуется доступ к GitHub.
 
 Для локальной проверки изменений без публикации:
 
@@ -83,13 +88,13 @@ codex plugin add my-own-harness@my-own-harness
 
 Проверьте наличие команд через `codex plugin --help`. Для разработки вместо GitHub можно добавить локальный checkout командой `codex plugin marketplace add /absolute/path/to/MyOwnHarness` в отдельном тестовом окружении. В каталоге маркетплейса видны и Claude-моды — их не нужно устанавливать в Codex. Установка основного пакета не устанавливает их автоматически.
 
-Если ваша версия не поддерживает установку плагинов из такого источника, используйте поддерживаемое [обнаружение локальных скиллов](https://learn.chatgpt.com/docs/build-skills). На macOS/Linux создайте ссылки на три папки скиллов в `~/.agents/skills/`:
+Если ваша версия не поддерживает установку плагинов из такого источника, используйте поддерживаемое [обнаружение локальных скиллов](https://learn.chatgpt.com/docs/build-skills). На macOS/Linux создайте ссылки на четыре папки скиллов в `~/.agents/skills/`:
 
 ```bash
 git clone https://github.com/BrikozO/MyOwnHarness.git
 cd MyOwnHarness
 mkdir -p "$HOME/.agents/skills"
-for skill in commit-push-task release-tag write-db-doc; do
+for skill in commit-push-task python-code-style release-tag write-db-doc; do
   if [ -e "$HOME/.agents/skills/$skill" ] || [ -L "$HOME/.agents/skills/$skill" ]; then
     echo "Уже существует: $HOME/.agents/skills/$skill — оставлен без изменений"
   else
@@ -100,7 +105,7 @@ done
 
 Checkout должен оставаться на месте: ссылки используют его содержимое без копирования. Для установки только в один проект аналогично используйте `<project>/.agents/skills/`. На Windows используйте поддерживаемую файловую ссылку или установщик скиллов вашей среды. Не устанавливайте одновременно плагин и отдельные копии тех же скиллов: это создаёт дубликаты в списке.
 
-Проверьте три имени через `/skills`; явный вызов в CLI — `$write-db-doc`, `$commit-push-task` или `$release-tag`. Если изменения не появились, перезапустите Codex. См. [установку плагинов](https://learn.chatgpt.com/docs/plugins) и [переносимую упаковку](https://developers.openai.com/plugins/build/plugins).
+Проверьте четыре имени через `/skills`; явный вызов в CLI — `$write-db-doc`, `$commit-push-task`, `$release-tag` или `$python-code-style`. Если изменения не появились, перезапустите Codex. См. [установку плагинов](https://learn.chatgpt.com/docs/plugins) и [переносимую упаковку](https://developers.openai.com/plugins/build/plugins).
 
 ## Дополнительные моды для Claude Code
 
@@ -148,4 +153,4 @@ git diff --check
 
 Регрессионные тесты проверяют PostgreSQL, MySQL, итоговое состояние миграций, связи и разметку SVG, полноту описания и стиль. Тестовые DDL находятся в `skills/write-db-doc/tests/fixtures/`; PNG-конвертер для этих проверок не обязателен. Бизнес-логика парсера не требует зависимостей Python вне стандартной библиотеки.
 
-Дополнительно проверьте JSON-манифесты, пути `source` в маркетплейсе, относительные ссылки и обнаружение трёх скиллов. Для Claude используйте `claude plugin validate` и сессию с `--plugin-dir`; UI-тесты модов импортируют `claude-code/testing` и требуют соответствующего окружения Claude Code. Для Codex проверьте `/skills` и отсутствие установленных lofi-модов в `/plugins`. Статическая проверка манифестов не заменяет проверку интерфейса в установленном клиенте.
+Дополнительно проверьте JSON-манифесты, пути `source` в маркетплейсе, относительные ссылки и обнаружение четырёх скиллов. Для Claude используйте `claude plugin validate` и сессию с `--plugin-dir`; UI-тесты модов импортируют `claude-code/testing` и требуют соответствующего окружения Claude Code. Для Codex проверьте `/skills` и отсутствие установленных lofi-модов в `/plugins`. Статическая проверка манифестов не заменяет проверку интерфейса в установленном клиенте.

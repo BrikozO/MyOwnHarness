@@ -1,0 +1,73 @@
+# python-code-style: Ruff config for LIBRARIES (variant B).
+# Public classes, functions and methods must have docstrings.
+#
+# Requires ruff >= 0.16. Pin the exact version in the project's dev dependencies.
+# The Python version is taken from `requires-python` in pyproject.toml.
+# Set `target-version = "py312"` here only if the project has no pyproject.toml.
+# To use inside pyproject.toml, prefix every section with `tool.ruff`
+# (`[tool.ruff]`, `[tool.ruff.lint]`, `[tool.ruff.format]`, ...).
+
+line-length = 120
+indent-width = 4
+extend-exclude = ["local-settings.py", "settings.py"]
+
+[lint]
+select = [
+    "E", "W", "F",              # pycodestyle, pyflakes
+    "B", "RUF", "SIM", "C4",    # bugbear, ruff-specific, simplify, comprehensions
+    "FAST", "ASYNC",            # FastAPI, async pitfalls
+    "N", "I", "UP",             # naming, import sorting, modern syntax for the target version
+    "ANN",                      # mandatory annotations, no Any in signatures
+    "FBT",                      # boolean flags must be keyword-only
+    "TD",                       # TODO format
+    "TRY",                      # exception handling
+    "C90", "PLR",               # complexity, refactoring hints
+    "PERF",                     # obvious performance losses
+    "D",                        # docstring format (google)
+    "PGH",                      # `# type: ignore` only with an error code
+    "G",                        # lazy logging formatting
+    "T20",                      # no print / pprint
+    "TID",                      # absolute imports only
+    "INP",                      # every package directory has __init__.py
+]
+ignore = [
+    "E402", "E501",
+    "SIM105",                   # contextlib.suppress hurts debugging
+    "SIM108",                   # long ternaries read worse than if/else
+    "TD003",                    # ticket link goes in parentheses, not on the next line
+    "TRY003",                   # messages in raise are fine
+    "PLR0913", "PLR0917",       # no argument count limits; use `/` and `*` instead
+    # Docstrings are required for public API, but not for modules, packages and dunder methods.
+    "D100", "D104", "D105", "D107",
+]
+extend-safe-fixes = ["FAST"]
+# Cyrillic letters that look like Latin ones; one-letter Russian words trigger RUF001-003.
+allowed-confusables = ["а", "е", "о", "р", "с", "у", "х", "А", "В", "Е", "К", "М", "Н", "О", "Р", "С", "Т", "У", "Х"]
+
+[lint.per-file-ignores]
+"tests/**" = ["PLR2004", "D", "INP001"]
+"scripts/**" = ["T20", "INP001"]
+# Directories that are not Python packages.
+"{migrations,alembic,docs,examples,benchmarks,notebooks,tools,bin}/**" = ["INP001"]
+
+[lint.flake8-annotations]
+allow-star-arg-any = true       # `*args: Any, **kwargs: Any` for pass-through wrappers
+
+[lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[lint.mccabe]
+max-complexity = 10
+
+[lint.pydocstyle]
+convention = "google"
+ignore-decorators = ["typing.overload"]
+
+[lint.isort]
+split-on-trailing-comma = false
+
+[format]
+quote-style = "single"
+skip-magic-trailing-comma = true
+docstring-code-format = true
+docstring-code-line-length = "dynamic"
