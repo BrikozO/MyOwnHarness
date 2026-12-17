@@ -129,6 +129,20 @@ and not as a return value. This covers both records with heterogeneous keys
 - Indexes and lookups: build them inside the function that uses them (see
   `performance.md`). Pass the source collection (`Sequence[Employee]`) between functions, not
   the index.
+- Constant tables: a `Final` module or domain constant may be passed as an argument when it
+  has its own type alias. The alias names the role of the table and keeps it read-only:
+
+  ```python
+  type FieldMap = Mapping[str, str]
+
+  _EMPLOYEE_FIELD_MAP: Final[FieldMap] = {'fio': 'full_name', 'tab_num': 'personnel_number'}
+
+
+  def rename_fields(row: EmployeeRow, field_map: FieldMap) -> EmployeeRow: ...
+  ```
+
+  This covers only constants defined in code, not mappings built at runtime.
+- Structured log context (`**details`) is typed with a `TypedDict`.
 - If a `dict` really seems necessary for passing data, stop and ask the user first.
 
 Internal state of an object (a `dict` attribute of a cache or an in-memory fake repository)
@@ -139,10 +153,13 @@ is fine as long as it does not leak out through parameters or return values.
   unpacked in the wrong order. Use it only for small results; prefer a dataclass for
   anything larger.
 
-## Secrets in containers
+## Secrets and personal data in containers
 
 - If the project has masking types (`SecretStr`, `SecretBytes` from pydantic, or its own),
-  declare passwords, tokens and keys with them. Call `.get_secret_value()` only where the
-  value is actually used.
-- The generated dataclass `__repr__` prints every field, so a token ends up in logs and
-  tracebacks. Use `field(repr=False)` for sensitive fields in dataclasses.
+  declare passwords, tokens and keys in new containers with them. Call `.get_secret_value()`
+  only where the value is actually used.
+- The generated dataclass `__repr__` prints every field, so a token or a personal value
+  (email, login, document number) ends up in logs and tracebacks. In new dataclasses, use
+  `field(repr=False)` for secrets and personal data.
+- In existing containers, masking and `repr` are the project's accepted behaviour: if they
+  expose secrets or personal data, report it and ask instead of changing them.

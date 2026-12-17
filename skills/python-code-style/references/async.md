@@ -52,6 +52,11 @@ become async and adds coroutine overhead.
 - Exception: a method that implements an async interface (an async `Protocol` method, an
   in-memory fake of an async repository, a framework hook that must be a coroutine) stays
   `async` even without `await`, because the contract requires it.
+- Exception: a framework that runs synchronous handlers and callbacks in a thread pool
+  (FastStream, FastAPI and similar). There a short, non-blocking handler is cheaper as
+  `async def`: it runs directly on the event loop instead of paying for a thread hand-off.
+  This applies only to code that does not block; blocking code stays synchronous and goes to
+  the thread pool on purpose.
 
 ## Blocking calls inside coroutines
 
