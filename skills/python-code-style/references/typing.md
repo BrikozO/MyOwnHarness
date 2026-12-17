@@ -10,6 +10,10 @@ type checker (mypy, pyright, ty), because the project is not tied to one checker
 - What to use instead of `Any`
 - `*args` and `**kwargs`
 - Abstract in, concrete out
+- Distinct identifier types
+- Constant tables
+- Overriding framework methods
+- Type aliases and pydantic
 - Silencing the type checker
 
 ## Where annotations are required
@@ -106,6 +110,44 @@ expected. A plain alias (`type UserId = UUID`) gives no such protection.
 ```python
 UserId = NewType('UserId', UUID)
 OrderId = NewType('OrderId', UUID)
+```
+
+- Identifier types live in `domain/ids.py`, so every layer can use them.
+- An optional identifier is `OrgUnitId | None`. At a pydantic boundary that has to convert
+  the raw value first, attach the validator to the whole optional type:
+  `Annotated[OrgUnitId | None, BeforeValidator(parse_org_unit_id)]`.
+
+## Constant tables
+
+`Final` protects the name, not the contents: a `Final` dict can still be changed in place.
+Type constant tables as read-only mappings, so the type checker rejects any mutation:
+
+```python
+_STATUS_BY_CODE: Final[Mapping[str, EmployeeStatus]] = {'A': EmployeeStatus.ACTIVE, 'F': EmployeeStatus.FIRED}
+```
+
+On Python 3.15+, a `frozendict` also makes the table immutable at runtime.
+
+## Overriding framework methods
+
+- Mark every override with `@override` (`typing.override`), so renaming the base method breaks
+  the build instead of silently leaving a dead method.
+- Subclassing a generic framework base, pass its type arguments
+  (`BaseMiddleware[PublishCommand, Any]`) instead of leaving it bare. `Any` as a type argument
+  is acceptable when the framework itself declares it there.
+- Where the base method returns `Any` and the project's code does not use the result, annotate
+  the override with `-> object`, not `-> Any`.
+
+## Type aliases and pydantic
+
+`type X = ...` is the default way to declare an alias. With pydantic there is one exception:
+inside a `type` alias, pydantic applies constraints (`Field(max_length=...)`, validators) but
+ignores field parameters such as `default` and `alias`, with only a warning. An `Annotated`
+alias that carries field parameters is a plain assignment:
+
+```python
+type ShortCode = Annotated[str, Field(max_length=8)]
+PersonnelNumber = Annotated[str, Field(alias='tabNum')]
 ```
 
 ## Silencing the type checker

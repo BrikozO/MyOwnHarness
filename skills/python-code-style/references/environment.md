@@ -21,7 +21,12 @@
 
 ## Structure: groups with prefixes
 
-- One group per subsystem, each with its own prefix: `DB_`, `RMQ_`, `LOG_LEVEL_`, ...
+- One group per subsystem, each with its own prefix: `DB_`, `RMQ_`, `LOG_`, ...
+- A new setting goes into the existing group it belongs to (a new log level goes into the
+  `LOG_` group, not into a new `LOG_LEVEL_` group whose names could collide with it). A new
+  group is created only when no existing one fits.
+- System variables that have no prefix (`HOSTNAME`) are read through
+  `Field(validation_alias='HOSTNAME')`: `env_prefix` does not apply to a field with an alias.
 - Groups are combined into one immutable `Settings` object.
 - Everything is validated at startup: a missing variable or a typo (`INFOO` as a log level)
   stops the application immediately with a clear message, not on the first request.
@@ -64,23 +69,32 @@ class BrokerSettings(_BaseSettings):
     prefetch_count: int = 10
 
 
-class LogLevelSettings(_BaseSettings):
-    model_config = SettingsConfigDict(env_prefix='LOG_LEVEL_')
+class LogSettings(_BaseSettings):
+    model_config = SettingsConfigDict(env_prefix='LOG_')
 
-    incoming_messages: LogLevel = 'DEBUG'
+    level: LogLevel = 'INFO'
+    incoming_messages_level: LogLevel = 'DEBUG'
+
+
+class RuntimeSettings(_BaseSettings):
+    model_config = SettingsConfigDict(env_prefix='APP_')
+
+    port: int = 8080
+    hostname: str = Field(validation_alias='HOSTNAME')
 
 
 class Settings(_BaseSettings):
     database: DatabaseSettings = Field(default_factory=DatabaseSettings)
     broker: BrokerSettings = Field(default_factory=BrokerSettings)
-    log_levels: LogLevelSettings = Field(default_factory=LogLevelSettings)
+    log: LogSettings = Field(default_factory=LogSettings)
+    runtime: RuntimeSettings = Field(default_factory=RuntimeSettings)
 
 
 env = Settings()
 ```
 
-- `DB_HOST` ends up in `env.database.host`, `LOG_LEVEL_INCOMING_MESSAGES` in
-  `env.log_levels.incoming_messages`.
+- `DB_HOST` ends up in `env.database.host`, `LOG_INCOMING_MESSAGES_LEVEL` in
+  `env.log.incoming_messages_level`, and the unprefixed `HOSTNAME` in `env.runtime.hostname`.
 - The shared `_BaseSettings` matters: a nested `BaseSettings` does not inherit the `.env` file
   of its parent object. pydantic merges `model_config` of a base class and a subclass, so
   every group gets both `env_file` and its own `env_prefix`.
@@ -157,22 +171,26 @@ class DatabaseSettings:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class LogLevelSettings:
-    incoming_messages: LogLevel
+class LogSettings:
+    level: LogLevel
+    incoming_messages_level: LogLevel
 
     @classmethod
     def from_env(cls) -> Self:
-        env = _EnvReader('LOG_LEVEL_')
-        return cls(incoming_messages=env.get_log_level('INCOMING_MESSAGES', default='DEBUG'))
+        env = _EnvReader('LOG_')
+        return cls(
+            level=env.get_log_level('LEVEL', default='INFO'),
+            incoming_messages_level=env.get_log_level('INCOMING_MESSAGES_LEVEL', default='DEBUG'),
+        )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Settings:
     database: DatabaseSettings
-    log_levels: LogLevelSettings
+    log: LogSettings
 
 
-env = Settings(database=DatabaseSettings.from_env(), log_levels=LogLevelSettings.from_env())
+env = Settings(database=DatabaseSettings.from_env(), log=LogSettings.from_env())
 ```
 
 - `_EnvReader` keeps the prefix inside an object, so `os.environ` (a `dict`) is never passed

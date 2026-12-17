@@ -5,6 +5,8 @@ the project and mention the difference in the report.
 
 ## Contents
 - Layers and dependency direction
+- Connections passed into application
+- Process-wide clients
 - Packages and imports
 - Settings and environment
 - Repository interfaces
@@ -71,6 +73,45 @@ async def handle_employees(
 ```
 
 Breaking this direction is a decision for the user: stop and ask.
+
+## Connections passed into application
+
+Passing a database connection into `application` (for transactions, or to hand it to
+repositories) is allowed: it is a parameter, not an import. To keep `application` free of the
+driver, the connection is typed with a `Protocol` from `domain` that declares only what
+`application` actually uses:
+
+```python
+# domain/repositories/connection.py
+class TransactionScope(Protocol):
+    async def __aenter__(self) -> object: ...
+
+    async def __aexit__(
+        self, exc_type: type[BaseException] | None, exc: BaseException | None, traceback: TracebackType | None, /
+    ) -> bool | None: ...
+
+
+class DatabaseConnection(Protocol):
+    """What application code needs from a database connection."""
+
+    def transaction(self) -> TransactionScope: ...
+```
+
+- The driver's connection satisfies the protocol structurally; no adapter class is needed.
+  Positional-only parameters (`/`) make the protocol independent of the driver's parameter
+  names.
+- If `application` only forwards the connection to repositories, the repository interfaces
+  in `domain` take the same `DatabaseConnection` type.
+- Corner case: if the driver's interface cannot be described by a small protocol (methods
+  generated dynamically, untyped, or spread over many classes), `application` may import the
+  driver's type directly, with a comment saying why.
+
+## Process-wide clients
+
+Clients that should exist once per process (HTTP clients, storage, secret vault) are created
+in `api/v<N>/dependencies/` by a cached provider (for example `functools.cache`) and are
+opened and closed in the application's lifespan hook. Entry points receive them through the
+framework's dependency mechanism like any other dependency.
 
 ## Packages and imports
 
@@ -170,12 +211,33 @@ class EmployeesRepository(Protocol):
 
 ## Exceptions
 
-Exceptions are the project's own and are split by layer:
+Exceptions are the project's own. Two hierarchies are equally valid; follow the one the
+project uses, and for a new project pick by the kind of entry points.
+
+**By layer** (where the error comes from), the default for HTTP services and libraries:
 
 ```
 domain/exceptions.py   DomainError(Exception)  and subclasses: InvalidPeriodError, OrderAlreadyPaidError, ...
 infra/exceptions.py    InfraError(Exception)   and subclasses: StorageUnavailableError, BrokerTimeoutError, ...
 ```
+
+**By outcome** (what happens to the message), convenient when the entry points are message
+consumers, because the class decides the handling directly:
+
+```
+domain/exceptions.py   ReplyError(Exception)      reply to the sender with the error, acknowledge the message
+                       TechnicalError(Exception)  reject the message for a retry (nack)
+                       FatalError(Exception)      stop the consumer
+```
+
+- The outcome base classes live in `domain`, because every layer raises them and `domain` is
+  the only layer that all others may import.
+- `infra` wraps library exceptions into `TechnicalError` subclasses (or `FatalError` where
+  retrying makes no sense); business rule violations are `ReplyError` subclasses.
+- The shared entry-point machinery in `api/v<N>/utils/` maps each base class to its action
+  once.
+
+Rules for both shapes:
 
 - Names end with `Error` (ruff `N818`).
 - Raise a specific subclass, never bare `Exception` (ruff `TRY002`) and never generic built-in
@@ -191,12 +253,14 @@ infra/exceptions.py    InfraError(Exception)   and subclasses: StorageUnavailabl
   entry-point machinery (see "Layers and dependency direction").
 - Log an error once, where it is handled, with `logger.exception()`, which records the
   traceback (ruff `TRY400`). Code that wraps and re-raises an exception does not log it,
-  otherwise the same failure appears in the logs several times.
+  otherwise the same failure appears in the logs several times. The traceback includes the
+  exception message, and messages of drivers and validation libraries can contain field
+  values: see `logging.md` about personal data.
 - Exception messages are in English.
 
 `ApplicationError` (in `application/exceptions.py`) exists only for large, traceable business
-flows. Create it only if the project already has one or the user asks for it; in small
-projects domain and infra exceptions are enough.
+flows in the layered shape. Create it only if the project already has one or the user asks
+for it; in small projects domain and infra exceptions are enough.
 
 ## Constants
 
@@ -208,4 +272,9 @@ projects domain and infra exceptions are enough.
   constants; they are settings (see `environment.md`).
 - No magic numbers or strings in logic: a value that means something gets a name
   (ruff `PLR2004` catches comparisons with magic values).
+- Constant tables are typed `Final[Mapping[K, V]]` (see `typing.md`); such a constant may be
+  passed as an argument when it has its own type alias (see `data-containers.md`).
+- Constants that a framework looks up by name (for example, a job contract read with
+  `hasattr`) stay public and keep the name the framework expects, even if only one module
+  uses them.
 - Before adding a constant, check whether the project already has it.

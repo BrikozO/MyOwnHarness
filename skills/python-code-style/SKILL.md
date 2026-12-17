@@ -67,6 +67,29 @@ pytest <the affected tests>
 If something could not be run, say so plainly. Then write the report (see the end of this
 file).
 
+## Audit mode
+
+When the task is to review or audit a project ("check the project against the style",
+"what needs fixing") rather than to write code, work in this order:
+
+1. **Read only.** Run the checks without changing anything: `ruff check --no-fix .`,
+   `ruff format --check .`, the type checker if configured. If the project has no Ruff config
+   and the skill's config is used from outside the project, pass `--target-version` with the
+   project's version (see "Ruff configuration").
+2. **Sort the findings into three groups:**
+   - caught by the linter (counts per rule are enough);
+   - found only by reading the code against the reference files (layers, data containers,
+     settings, async, logging);
+   - decisions for the user (architecture choices, public API, deviations that the project
+     may have adopted on purpose).
+3. **Ask the 3-4 largest questions** before touching code: the decisions that change the
+   shape of the refactoring.
+4. **Change code only after the answers**, within the agreed scope.
+
+During an agreed refactoring, changing signatures inside the agreed scope is part of the task
+and needs no separate question. Stop and ask only about changes outside that scope, about
+public API, and about the items in "Rules for AI assistants", point 8.
+
 ## Ruff configuration
 
 Two ready configs live in `assets/`:
@@ -80,14 +103,24 @@ They differ only in which `D` rules are ignored. Pick the library variant for pa
 other teams install and import; pick the service variant for applications. If it is unclear,
 ask.
 
-- If the project has no Ruff config, propose the matching file. Inside `pyproject.toml`, every
-  section gets the `tool.ruff` prefix.
+- If the project has no Ruff config, propose copying the matching file into the project root
+  (as `ruff.toml`, or into `pyproject.toml`, where every section gets the `tool.ruff`
+  prefix).
+- Ruff takes the Python version from `requires-python` in the `pyproject.toml` next to the
+  config. A config used through `--config` from outside the project does not see it, which
+  gives wrong results (for example, `PERF203` reported for Python 3.11+). For a one-off check
+  from outside, pass `--target-version` explicitly; for regular use, copy the config into the
+  project. Do not hard-code `target-version` in a config that lives next to `pyproject.toml`.
 - If the project already has a Ruff config, follow it. Do not overwrite it; suggest changes
-  separately if they seem useful.
-- The Python version comes from `requires-python`; do not hard-code `target-version` when
-  `pyproject.toml` exists.
+  separately. When merging, keep the project's settings and add only what is missing. A full
+  `exclude` list that copies Ruff's defaults becomes `extend-exclude` with only the project's
+  own entries (Ruff's defaults change between versions; `build`, for example, is not in them).
+- Projects on loguru: uncomment `logger-objects = ["loguru.logger"]` in the config, otherwise
+  the `G` rules do not check loguru calls at all.
 - The configs need Ruff 0.16 or newer. Recommend pinning the exact version in the dev
-  dependencies, because the default behaviour of Ruff changes between minor versions.
+  dependencies, because the default behaviour of Ruff changes between minor versions, and
+  update the project's lock file afterwards with the project's own tool (`uv lock`,
+  `poetry lock`, ...).
 
 ## Core rules
 
@@ -101,7 +134,13 @@ ask.
   `ParamSpec`.
 - Parameters take abstract types (`Sequence`, `Iterable`, `Collection`); return values are
   concrete (`list`, `tuple`, a dataclass).
-- `NewType` for identifiers.
+- `NewType` for identifiers, kept in `domain/ids.py`.
+- Constant tables are `Final[Mapping[K, V]]`: `Final` alone does not stop a `dict` from being
+  mutated.
+- Overriding framework methods: `@override`, a parametrized generic base, `object` instead of
+  `Any` where the result is not used.
+- With pydantic, a `type X = Annotated[...]` alias may hold constraints but not field
+  parameters (`default`, `alias`); those aliases are plain assignments.
 
 ### Data containers → `references/data-containers.md`
 
@@ -115,7 +154,8 @@ ask.
   (`dict[str, Any]`) nor indexes (`dict[EmployeeId, Employee]`). Records become a dataclass,
   `TypedDict` or `NamedTuple`; indexes are built inside the function that uses them. Ask the
   user if a `dict` really seems necessary. `dict` inside a function (lookup tables,
-  constants, indexes) is fine.
+  constants, indexes) is fine. A constant table (a `Final` module or domain constant) may be
+  passed as an argument when it has its own type alias (`type FieldMap = Mapping[str, str]`).
 
 ### Architecture, imports, exceptions, constants → `references/architecture.md`
 
@@ -143,19 +183,30 @@ ask.
   re-exports. An empty `__init__.py` has no `__all__`.
 - Repository interfaces are `Protocol` classes in `domain`; their DTOs are in
   `domain/repositories/dto/`.
-- Own exceptions, split into `DomainError` and `InfraError` hierarchies. Library exceptions
+- A database connection passed into `application` (for transactions) is typed with a
+  `Protocol` from `domain` that declares only what `application` uses. Importing the driver's
+  type directly is a corner case for libraries whose interface cannot be described by a small
+  `Protocol`, with a comment saying why.
+- Process-wide clients (HTTP, storage, vault) are created once in `api/v<N>/dependencies/`
+  and opened and closed in the application's lifespan.
+- Own exceptions, in one of two shapes: by layer (`DomainError` / `InfraError`) or, for
+  projects whose entry points are message consumers, by outcome (`ReplyError` /
+  `TechnicalError` / `FatalError`, mapped to reply, nack/retry and stop). Library exceptions
   are wrapped in `infra` with `raise ... from err`. `ApplicationError` only if the project
   has it or the user asks.
 - Domain constants in `domain/constants.py`; module constants at the top of the module as
   private `Final` names; layer-wide constants in the layer's common file. No magic numbers.
+  Constants that a framework looks up by name stay public.
 
 ### Environment and settings → `references/environment.md`
 
 - Environment variables are read only in `infra/environment.py`; nowhere else uses
   `os.environ`.
-- With pydantic: `pydantic-settings`, one group class per prefix (`DB_`, `RMQ_`,
-  `LOG_LEVEL_`) on a shared base config, combined into one immutable `Settings`. Without
-  pydantic: the same structure on frozen dataclasses.
+- With pydantic: `pydantic-settings`, one group class per prefix (`DB_`, `RMQ_`, ...) on a
+  shared base config, combined into one immutable `Settings`. A new setting goes into the
+  existing group it belongs to; a new group only when none fits. System variables without a
+  prefix (`HOSTNAME`) use `Field(validation_alias=...)`. Without pydantic: the same structure
+  on frozen dataclasses.
 - One settings instance `env`, created at import time, so validation happens at startup;
   secrets masked. `env` is imported only by `api` (wiring) and `infra`; `application` and
   `domain` receive values as parameters.
@@ -213,7 +264,8 @@ ask.
 - `async` spreads to every caller, so keep it thin: only code that really waits for I/O is
   `async`; domain logic, calculations and mapping stay synchronous.
 - No `async def` without `await` / `async for` / `async with`, unless it implements an async
-  interface.
+  interface, or the framework would run a synchronous handler in a thread pool (then a short,
+  non-blocking handler is cheaper as `async def`).
 - No blocking calls inside coroutines (`time.sleep`, sync HTTP clients and DB drivers, large
   file reads, heavy CPU work); use async libraries, `asyncio.to_thread` or a process pool.
 - `TaskGroup` for concurrency, timeouts on every external call, never swallow
@@ -221,8 +273,11 @@ ask.
 
 ### Logging → `references/logging.md`
 
-- Use the project's logger, with its lazy formatting style.
-- No secrets or personal data in logs; use the project's masking types.
+- Use the project's logger, with its lazy formatting style. loguru has its own rules:
+  positional arguments only, the template is a literal, `logger-objects` in the Ruff config.
+- New code does not put personal data or secrets into log messages beyond what the project
+  already accepts. If existing logs, masking or `repr` already expose them, do not change
+  that on your own: report it and ask.
 - Noisy-but-useful logs get their level from settings: `logger.log(configured_level, ...)`,
   default `DEBUG`.
 - An error is logged once, where it is handled, with `logger.exception()`; code that wraps and
@@ -271,10 +326,13 @@ ask.
 7. **Do not silence checks.** `# noqa`, `# type: ignore` and `ruff: ignore` only with a
    specific code and a comment on why there is no other way. Fix the cause by default.
 8. **Stop and ask before:**
-   - changing a public signature or interface;
+   - changing a public signature or interface (inside an agreed refactoring scope, signature
+     changes are part of the task; see "Audit mode");
    - deleting code;
    - breaking the layer dependency direction;
    - passing a plain `dict` between functions;
+   - changing the log format, masking or `repr` where existing code already exposes personal
+     data or secrets;
    - touching database schemas or migrations;
    - adding a dependency.
 9. **Secrets.** No tokens, passwords or connection strings in code, logs, tests or examples.

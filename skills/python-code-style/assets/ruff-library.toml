@@ -1,11 +1,18 @@
 # python-code-style: Ruff config for LIBRARIES (variant B).
 # Public classes, functions and methods must have docstrings.
 #
-# Requires ruff >= 0.16. Pin the exact version in the project's dev dependencies.
-# The Python version is taken from `requires-python` in pyproject.toml.
-# Set `target-version = "py312"` here only if the project has no pyproject.toml.
-# To use inside pyproject.toml, prefix every section with `tool.ruff`
-# (`[tool.ruff]`, `[tool.ruff.lint]`, `[tool.ruff.format]`, ...).
+# Requires ruff >= 0.16. Pin the exact version in the project's dev dependencies and update
+# the project's lock file afterwards.
+#
+# Copy this file into the project root (as ruff.toml, or merged into pyproject.toml under
+# `tool.ruff`). Ruff takes the Python version from `requires-python` in the pyproject.toml
+# next to the config, so running it with `--config` pointing here does not see the project's
+# version: for a one-off check from outside the project, pass `--target-version py312`
+# (or the project's version) explicitly.
+#
+# Merging into an existing config: keep the project's settings, add what is missing, and
+# replace a full `exclude` list (a copy of Ruff's defaults) with `extend-exclude` that holds
+# only the project's own entries.
 
 line-length = 120
 indent-width = 4
@@ -41,8 +48,14 @@ ignore = [
     "D100", "D104", "D105", "D107",
 ]
 extend-safe-fixes = ["FAST"]
-# Cyrillic letters that look like Latin ones; one-letter Russian words trigger RUF001-003.
-allowed-confusables = ["а", "е", "о", "р", "с", "у", "х", "А", "В", "Е", "К", "М", "Н", "О", "Р", "С", "Т", "У", "Х"]
+# Cyrillic letters that Ruff treats as Latin letters or digits (RUF001-RUF003); without this
+# list, one-letter Russian words and abbreviations such as `г.` are reported.
+allowed-confusables = [
+    "а", "б", "г", "е", "о", "р", "с", "у", "х",
+    "А", "В", "Е", "З", "К", "М", "Н", "О", "Р", "С", "Т", "У", "Х", "Ь",
+]
+# Projects on loguru: uncomment so that the `G` rules (f-strings in log calls) check it too.
+# logger-objects = ["loguru.logger"]
 
 [lint.per-file-ignores]
 "tests/**" = ["PLR2004", "D", "INP001"]
