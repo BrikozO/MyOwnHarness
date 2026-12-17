@@ -3,7 +3,8 @@
 ## Contents
 - Use the project's logger
 - Formatting
-- What to log and what never to log
+- loguru
+- Personal data and secrets
 - Configurable levels for noisy logs
 - Errors
 
@@ -22,40 +23,71 @@ filtered out by level costs nothing:
 
 - standard `logging`: `logger.info('Employee %s created', employee_id)` (ruff `G004` forbids
   f-strings in logging calls);
-- loguru: `logger.info('Employee {} created', employee_id)`;
-- structlog: `logger.info('employee_created', employee_id=employee_id)`.
+- structlog: `logger.info('employee_created', employee_id=employee_id)`;
+- loguru: `logger.info('Employee {} created', employee_id)`, with the rules below.
 
-Expensive data (serialization, payload sizes, diffs) is computed only under
-`if logger.isEnabledFor(level):`.
+Expensive data (serialization, payload sizes, diffs) is computed only when the level is
+enabled (`if logger.isEnabledFor(level):` in the standard library, `logger.opt(lazy=True)` in
+loguru).
 
-## What to log and what never to log
+## loguru
+
+- **Ruff does not check loguru by default.** The `G` rules only know the standard library.
+  Set `logger-objects = ["loguru.logger"]` in the `[lint]` section of the Ruff config (the
+  line is there, commented out); then `G004` reports f-strings in loguru calls too.
+- **Positional arguments only.** Keyword arguments of a loguru call are used for formatting
+  and also copied into `record["extra"]`, so they end up in structured (JSON) sinks:
+  `logger.info('User {} done', user_id, email=email)` writes the email into every JSON
+  record. Context that should be in `extra` goes through `logger.bind(...)` explicitly.
+- **The template is a literal; data goes into arguments.** loguru formats the message only
+  when arguments are passed. A message that contains braces (`{"a": 1}`) together with
+  arguments fails to format, while the same value passed as an argument is safe:
+  `logger.info('Payload {} for {}', payload_json, message_id)`.
+- **Levels.** `TRACE` and `SUCCESS` exist only in loguru. When a level from settings is passed
+  both to loguru and to a framework that expects a standard `logging` level, declare two
+  types and keep the framework's setting within the standard set:
+
+  ```python
+  type LoguruLevel = Literal['TRACE', 'DEBUG', 'INFO', 'SUCCESS', 'WARNING', 'ERROR', 'CRITICAL']
+  type StdlibLevel = Literal['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL']
+  ```
+
+## Personal data and secrets
 
 - Log identifiers and the fields needed to trace the event (`message_id`, `queue`,
   `employee_id`), not whole objects, payloads or request bodies.
-- Never log secrets or personal data: passwords, tokens, keys, connection strings, documents.
-- If the project has masking types (`SecretStr` and the like), use them for sensitive fields
-  so that an accidental log line prints a mask. Remember that a dataclass `__repr__` prints
-  every field (see `data-containers.md`).
+- New code does not put personal data or secrets (passwords, tokens, keys, connection
+  strings, documents, emails, logins) into log messages beyond what the project already
+  accepts.
+- Exception messages of drivers and validation libraries (asyncpg, pydantic) often contain
+  field values, and `logger.exception()` writes the message as part of the traceback.
+  Whether the project logs exception messages, or only the class and the stack, is a
+  project-wide decision made in its log formatting.
+- **Existing behaviour is the project's decision.** If existing logs, log formatting, masking
+  or `repr` already expose personal data or secrets, do not change them on your own: report
+  where and ask.
 
 ## Configurable levels for noisy logs
 
 Some logs are noise most of the time but valuable for tracing: incoming broker messages,
 outgoing HTTP calls, SQL statements. Their level is not hard-coded; it comes from settings
-(environment variables), with a quiet default. The setting lives in the `LOG_LEVEL_` group of
-`infra/environment.py` (see `environment.md`):
+(environment variables), with a quiet default. The setting goes into the logging group that
+the project already has (see `environment.md`), not into a new group whose prefix could
+collide with it:
 
 ```python
-class LogLevelSettings(_BaseSettings):
-    model_config = SettingsConfigDict(env_prefix='LOG_LEVEL_')
+class LogSettings(_BaseSettings):
+    model_config = SettingsConfigDict(env_prefix='LOG_')
 
-    incoming_messages: LogLevel = 'DEBUG'
+    level: LogLevel = 'INFO'
+    incoming_messages_level: LogLevel = 'DEBUG'
 ```
 
 Where the noisy log is written in `api` (for example, the shared receive helper in
 `api/v<N>/utils/`) or in `infra`, the module resolves the level from `env` once:
 
 ```python
-_INCOMING_MESSAGE_LOG_LEVEL: Final = logging.getLevelNamesMapping()[env.log_levels.incoming_messages]
+_INCOMING_MESSAGE_LOG_LEVEL: Final = logging.getLevelNamesMapping()[env.log.incoming_messages_level]
 
 logger.log(_INCOMING_MESSAGE_LOG_LEVEL, 'Message received: message_id=%s', message.message_id)
 ```
@@ -63,12 +95,12 @@ logger.log(_INCOMING_MESSAGE_LOG_LEVEL, 'Message received: message_id=%s', messa
 `application` does not import `env`; if a noisy log is written there, the level arrives as a
 parameter from `api`.
 
-- Default `DEBUG`; `LOG_LEVEL_INCOMING_MESSAGES=INFO` enables tracing without a code change.
+- Default `DEBUG`; `LOG_INCOMING_MESSAGES_LEVEL=INFO` enables tracing without a code change.
 - The `Literal` type makes a typo such as `INFOO` fail at startup, not on the first message.
 - One setting per meaningful group of logs (incoming messages, outgoing HTTP, SQL), not per
   log line.
-- If the project's logger is not the standard one, use its own way of passing a level; the
-  principle stays the same.
+- With loguru, pass the level name itself: `logger.log(level_name, 'Message received: {}',
+  message_id)`.
 
 ## Errors
 
