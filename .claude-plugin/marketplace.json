@@ -10,7 +10,7 @@
     {
       "name": "my-own-harness",
       "source": "./",
-      "description": "Скиллы write-db-doc, commit-push-task и release-tag"
+      "description": "Скиллы write-db-doc, commit-push-task, release-tag и python-code-style"
     },
     {
       "name": "lofi-plan",
