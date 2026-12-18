@@ -53,11 +53,11 @@ instead of building the whole list in memory.
 
 ## I/O inside loops
 
-- No database or external API calls inside a loop: that is O(n) network round trips. Use
-  batch methods (`upsert(Sequence[...])`, `ensure(Sequence[...])`) and fetch everything that
-  is needed in one call.
-- When the target has no batch operation (an external API that only fetches one item per
-  request), do not await the calls one after another in a loop. Run them concurrently with
+- Do not perform I/O one item at a time inside a loop (a query, a request or a file read per
+  item) when a batch operation exists: n round trips instead of one. Collect the items and
+  make one batch call, then process the result in memory.
+- When there is no batch operation (a service that only accepts one item per request), do not
+  await the calls one after another in a loop. Run them concurrently with
   `asyncio.TaskGroup`, and limit concurrency with a semaphore when the target cannot take the
   load:
 

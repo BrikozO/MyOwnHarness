@@ -12,8 +12,7 @@ type checker (mypy, pyright, ty), because the project is not tied to one checker
 - Abstract in, concrete out
 - Distinct identifier types
 - Constant tables
-- Overriding framework methods
-- Type aliases and pydantic
+- Overriding methods of base classes
 - Silencing the type checker
 
 ## Where annotations are required
@@ -63,8 +62,8 @@ def read_document_metadata(path: Path) -> DocumentMetadata:
     return DocumentMetadata(title=str(raw['title']), pages=int(raw['pages']))
 ```
 
-If a validation library can parse the raw input directly (pydantic's
-`model_validate_json(raw_body)`), no `Any` is needed at all.
+If a validation library can parse the raw input directly into a typed model, no `Any` is
+needed at all.
 
 Ruff `ANN401` forbids `Any` as a whole parameter or return type. It does not catch nested
 `Any` (`dict[str, Any]`, `list[Any]`), so watch for those yourself.
@@ -112,10 +111,9 @@ UserId = NewType('UserId', UUID)
 OrderId = NewType('OrderId', UUID)
 ```
 
-- Identifier types live in `domain/ids.py`, so every layer can use them.
-- An optional identifier is `OrgUnitId | None`. At a pydantic boundary that has to convert
-  the raw value first, attach the validator to the whole optional type:
-  `Annotated[OrgUnitId | None, BeforeValidator(parse_org_unit_id)]`.
+- Identifier types live together in one shared module (for example `ids.py`), so every part
+  of the code base uses the same types.
+- An optional identifier is `OrgUnitId | None`, not a separate `NewType`.
 
 ## Constant tables
 
@@ -128,27 +126,15 @@ _STATUS_BY_CODE: Final[Mapping[str, EmployeeStatus]] = {'A': EmployeeStatus.ACTI
 
 On Python 3.15+, a `frozendict` also makes the table immutable at runtime.
 
-## Overriding framework methods
+## Overriding methods of base classes
 
 - Mark every override with `@override` (`typing.override`), so renaming the base method breaks
   the build instead of silently leaving a dead method.
-- Subclassing a generic framework base, pass its type arguments
-  (`BaseMiddleware[PublishCommand, Any]`) instead of leaving it bare. `Any` as a type argument
-  is acceptable when the framework itself declares it there.
+- Subclassing a generic base class (often from a library), pass its type arguments
+  (`BaseHandler[Request, Response]`) instead of leaving it bare. `Any` as a type argument is
+  acceptable when the base class itself declares it there.
 - Where the base method returns `Any` and the project's code does not use the result, annotate
   the override with `-> object`, not `-> Any`.
-
-## Type aliases and pydantic
-
-`type X = ...` is the default way to declare an alias. With pydantic there is one exception:
-inside a `type` alias, pydantic applies constraints (`Field(max_length=...)`, validators) but
-ignores field parameters such as `default` and `alias`, with only a warning. An `Annotated`
-alias that carries field parameters is a plain assignment:
-
-```python
-type ShortCode = Annotated[str, Field(max_length=8)]
-PersonnelNumber = Annotated[str, Field(alias='tabNum')]
-```
 
 ## Silencing the type checker
 

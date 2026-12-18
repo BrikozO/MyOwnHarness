@@ -19,7 +19,8 @@ That makes every `async def` a cost for the whole call chain, not just a local c
 Keep the red part as thin as possible:
 
 - I/O (network, database, broker, files through async libraries) is red;
-- domain objects, calculations, validation, mapping between DTOs, formatting are blue.
+- data objects, calculations, validation, conversions between data structures, formatting
+  are blue.
 
 Blue functions can be called from both worlds, need no event loop in tests and are easier to
 reason about.
@@ -52,8 +53,8 @@ become async and adds coroutine overhead.
 - Exception: a method that implements an async interface (an async `Protocol` method, an
   in-memory fake of an async repository, a framework hook that must be a coroutine) stays
   `async` even without `await`, because the contract requires it.
-- Exception: a framework that runs synchronous handlers and callbacks in a thread pool
-  (FastStream, FastAPI and similar). There a short, non-blocking handler is cheaper as
+- Exception: a framework that runs synchronous handlers and callbacks in a thread pool.
+  There a short, non-blocking handler is cheaper as
   `async def`: it runs directly on the event loop instead of paying for a thread hand-off.
   This applies only to code that does not block; blocking code stays synchronous and goes to
   the thread pool on purpose.
@@ -66,7 +67,7 @@ messages wait.
 | Blocking | Instead |
 |---|---|
 | `time.sleep()` | `await asyncio.sleep()` |
-| `requests`, sync `httpx.Client`, `urllib` | the async client of the project (`httpx.AsyncClient`, `aiohttp`, ...) |
+| synchronous HTTP clients, `urllib` | the project's async HTTP client |
 | sync database drivers | the project's async driver |
 | `open()`, `pathlib.Path.read_text()` on large files | an async file library, or `await asyncio.to_thread(...)` |
 | `subprocess.run()` | `asyncio.create_subprocess_exec()` |
