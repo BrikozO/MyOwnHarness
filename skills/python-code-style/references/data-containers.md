@@ -1,37 +1,37 @@
 # Data containers
 
-Data container classes exist for three jobs only: describing domain objects, carrying data
-between layers (DTOs) and holding settings (see `environment.md`). Behaviour lives in
-functions and services.
+Data container classes describe data that travels through the program: records, value
+objects, entities, settings. Behaviour lives in functions; a data container holds data and
+little else.
 
 ## Contents
 - Which tool to use
 - Dataclass defaults
-- Domain objects
-- Equality of entities
-- DTOs
+- What a data object contains
+- Equality
+- Converting external data
 - `dict`, `TypedDict`, `NamedTuple`
-- Secrets in containers
+- Secrets and personal data in containers
 
 ## Which tool to use
 
 | Situation | Tool |
 |---|---|
-| Domain objects, DTOs between internal layers | `@dataclass` (standard library) |
-| Data entering the system: API input, messages, external responses, settings | pydantic (default), or another validation library that the project already uses (attrs, msgspec, ...) |
-| Dict-shaped data that is only typed, not validated (external payload already checked, `**kwargs`) | `TypedDict` |
+| Data inside the program: records, value objects, entities, results passed between functions and modules | `@dataclass` (standard library) |
+| Data entering the program from outside (parsed JSON, messages, files, environment) that has to be validated | the validation library the project already uses, once, where the data enters |
+| Dict-shaped data that is only typed, not validated (data already checked, `**kwargs`) | `TypedDict` |
 | A small immutable result such as `(min, max)` | `NamedTuple` |
 
-Why the domain is not built on pydantic:
+Why validation models stay at the entry and are not passed through the whole program:
 
-- the domain must not depend on third-party libraries; the pydantic v1 to v2 migration broke
-  projects whose domain was built on it;
-- pydantic coerces types by default (`User(age='42')` silently becomes `42`). That is useful
-  at the boundary when parsing JSON and harmful inside, where a wrong type is a bug that
+- validation libraries often coerce types by default (`'42'` silently becomes `42`). That is
+  useful when parsing external input and harmful inside, where a wrong type is a bug that
   should surface;
-- data is validated once at the boundary; re-validating it on every layer is wasted work.
+- data is validated once where it enters; re-validating it at every step is wasted work;
+- plain dataclasses keep most of the code independent of a third-party library and its
+  major-version migrations.
 
-If the project already builds its domain on pydantic, follow the project.
+If the project already passes validation models through its code, follow the project.
 
 ## Dataclass defaults
 
@@ -52,17 +52,15 @@ class Money:
 
 Drop `frozen` only when the object really has to change in place, and say why in a comment.
 
-## Domain objects
-
-A domain object contains only:
+## What a data object contains
 
 1. data;
-2. validation of its invariants in `__post_init__`, raising a domain exception;
+2. validation of its invariants in `__post_init__`, raising one of the project's exceptions;
 3. simple derived values based on its own fields (properties such as a full name, a period
    length, an assembled address).
 
-Business logic (anything that coordinates several objects, calls repositories, or decides a
-business outcome) lives in the `application` layer, not in domain objects.
+Logic that coordinates several objects, performs I/O or decides an outcome lives in
+functions, not in data objects.
 
 ```python
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -79,17 +77,14 @@ class Period:
         return (self.ends_on - self.starts_on).days + 1
 ```
 
-The domain layer imports only the standard library and other domain modules: no ORM, no HTTP
-clients, no pydantic.
-
-## Equality of entities
+## Equality
 
 Decide by context:
 
 - **Value objects** (`Money`, `Period`, `Address`) are equal when all fields are equal. This
   is the dataclass default.
-- **Entities with identity and a lifecycle** (`Employee`, `Order`), where two snapshots of the
-  same record must count as the same object, compare by identifier:
+- **Objects with an identity** (`Employee`, `Order`), where two snapshots of the same record
+  must count as the same object, compare by identifier:
 
 ```python
 @dataclass(frozen=True, slots=True, kw_only=True, eq=False)
@@ -109,12 +104,12 @@ class Employee:
 
 When it is unclear which kind of equality the code relies on, ask instead of guessing.
 
-## DTOs
+## Converting external data
 
-- DTOs between internal layers are dataclasses with the same defaults.
-- Repository DTOs live next to the repository interfaces: `domain/repositories/dto/`.
-- Conversion between a boundary model (pydantic) and a domain object or DTO is explicit
-  (a function or a classmethod), never an implicit `**model.model_dump()` passed around.
+Conversion between a validation model (or any external representation) and an internal
+dataclass is explicit: a function or a classmethod such as `Employee.from_message(message)`.
+Never pass an unpacked dump of a model around (`Employee(**model.dump())`): it hides which
+fields are copied and silently breaks when either side changes.
 
 ## `dict`, `TypedDict`, `NamedTuple`
 
@@ -129,8 +124,8 @@ and not as a return value. This covers both records with heterogeneous keys
 - Indexes and lookups: build them inside the function that uses them (see
   `performance.md`). Pass the source collection (`Sequence[Employee]`) between functions, not
   the index.
-- Constant tables: a `Final` module or domain constant may be passed as an argument when it
-  has its own type alias. The alias names the role of the table and keeps it read-only:
+- Constant tables: a `Final` module constant may be passed as an argument when it has its own
+  type alias. The alias names the role of the table and keeps it read-only:
 
   ```python
   type FieldMap = Mapping[str, str]
@@ -145,8 +140,8 @@ and not as a return value. This covers both records with heterogeneous keys
 - Structured log context (`**details`) is typed with a `TypedDict`.
 - If a `dict` really seems necessary for passing data, stop and ask the user first.
 
-Internal state of an object (a `dict` attribute of a cache or an in-memory fake repository)
-is fine as long as it does not leak out through parameters or return values.
+Internal state of an object (a `dict` attribute of a cache or an in-memory fake) is fine as
+long as it does not leak out through parameters or return values.
 
 - `TypedDict` has no runtime checks; it is a plain `dict` with a declared shape.
 - `NamedTuple` is still a tuple: it equals a plain tuple with the same values and can be
@@ -155,9 +150,9 @@ is fine as long as it does not leak out through parameters or return values.
 
 ## Secrets and personal data in containers
 
-- If the project has masking types (`SecretStr`, `SecretBytes` from pydantic, or its own),
-  declare passwords, tokens and keys in new containers with them. Call `.get_secret_value()`
-  only where the value is actually used.
+- If the project has masking types (a secret-string wrapper whose `repr` prints a mask), declare
+  passwords, tokens and keys in new containers with them, and unwrap the value only where it
+  is actually used.
 - The generated dataclass `__repr__` prints every field, so a token or a personal value
   (email, login, document number) ends up in logs and tracebacks. In new dataclasses, use
   `field(repr=False)` for secrets and personal data.

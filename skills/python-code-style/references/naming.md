@@ -39,19 +39,15 @@ name says what the thing is.
 - **Short and single-letter names** only in a very small scope: a comprehension variable, a
   short lambda, `i` in a two-line loop, type parameters (`T`).
 
-## Layer-specific names
+## Protocols, implementations, async functions
 
-- Interfaces carry no prefix or suffix: `EmployeesRepository`, not `IEmployeesRepository`
-  or `EmployeesRepositoryProtocol`.
-- Implementations are named by technology or role: `PostgresEmployeesRepository`,
-  `InMemoryEmployeesRepository`.
-- DTO names describe what the data is for: `EmployeeRow` (a repository row),
-  `EmployeeMessage` (an incoming message). Follow the suffixes the project already uses.
+- A `Protocol` or abstract base class carries no prefix or suffix: `EmployeesRepository`, not
+  `IEmployeesRepository` or `EmployeesRepositoryProtocol`.
 - Async functions get no `async_` prefix or `_async` suffix; the `async def` and the
   annotation already say it.
 
 ## Consistency
 
-The same concept has the same name everywhere: if it is `employee` in the domain, it is not
-`worker` in the application layer and `user` in the API. Follow the terms the project and
-its domain already use.
+The same concept has the same name everywhere: if it is `employee` in one module, it is not
+`worker` in another and `user` in a third. Follow the terms the project and its subject area
+already use.
