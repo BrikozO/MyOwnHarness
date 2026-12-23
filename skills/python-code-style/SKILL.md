@@ -175,8 +175,8 @@ ask.
 
 ### Exceptions → `references/exceptions.md`
 
-- The project's own exception classes under a common base, names ending in `Error`; no bare
-  `Exception`, no generic built-ins for situations the project has its own class for.
+- The project's own exception classes under a common base; no bare `Exception`, no generic
+  built-ins for situations the project has its own class for.
 - `raise ... from err` inside `except`; third-party exceptions are wrapped where the library
   is used.
 - Minimal `try`, catch only where the error can be handled, no `except: pass`.
