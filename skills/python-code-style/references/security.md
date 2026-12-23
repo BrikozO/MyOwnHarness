@@ -5,15 +5,15 @@ Three rules that are easy to break by accident and expensive to fix later.
 ## SQL is never built from strings
 
 Values never become part of the SQL text: no f-strings, `.format()`, `%` or `+` with data.
-Pass them as bind parameters of the driver or ORM. The placeholder style depends on the
-driver (`$1` in asyncpg, `%s` in psycopg, `:name` in SQLAlchemy `text()`, `?` in sqlite3).
+Pass them as bind parameters of the database library; the placeholder syntax (`?`, `%s`,
+`$1`, `:name`) depends on the library.
 
 ```python
 # Wrong: employee_id becomes part of the SQL text.
-await connection.execute(f"DELETE FROM employees WHERE id = '{employee_id}'")
+cursor.execute(f"DELETE FROM employees WHERE id = '{employee_id}'")
 
 # Right: the value travels separately from the query.
-await connection.execute('DELETE FROM employees WHERE id = $1', employee_id)
+cursor.execute('DELETE FROM employees WHERE id = ?', (employee_id,))
 ```
 
 Identifiers (table names, column names, sort direction) cannot be bind parameters. When they
@@ -37,11 +37,12 @@ they must be matched literally.
 Passwords, tokens, API keys, connection strings with credentials and private keys never
 appear in code, default values of settings, tests, examples, docstrings or comments.
 
-- Secrets come from the environment through `infra/environment.py` (see `environment.md`).
-- Secret settings have no default value, so a missing secret stops the application at
-  startup instead of silently using a placeholder.
-- Secrets are typed with masking types (`SecretStr`) or `field(repr=False)` so they do not
-  leak into logs and tracebacks.
+- Secrets come from the environment, read in one place of the program (see `modules.md`).
+- Secret settings have no default value, so a missing secret stops the program at startup
+  instead of silently using a placeholder.
+- Secrets are held in the project's masking types or in dataclass fields with
+  `field(repr=False)` (see `data-containers.md`), so they do not leak into logs and
+  tracebacks.
 - Tests use obviously fake values (`'test-password'`) or test environment variables, never
   real credentials.
 - `.env` files with real values are not committed; a `.env.example` lists the variables with
@@ -51,9 +52,9 @@ appear in code, default values of settings, tests, examples, docstrings or comme
 
 A request without a timeout can hang forever and hold a worker, a connection and memory.
 
-- `requests` has no timeout by default at all; `httpx` and `aiohttp` have defaults that may
-  not suit the target. Always set the timeout explicitly.
-- Configure it once on the client (`httpx.AsyncClient(timeout=...)`), with the value taken
-  from settings, not scattered across individual calls.
+- Some HTTP clients have no timeout by default at all; others have defaults that may not
+  suit the target. Always set the timeout explicitly.
+- Configure it once on the client object, with the value taken from settings, not scattered
+  across individual calls.
 - In async code an overall deadline for a whole operation goes through
   `async with asyncio.timeout(seconds):` (see `async.md`).

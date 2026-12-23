@@ -1,6 +1,6 @@
 {
   "name": "my-own-harness",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Личный набор скиллов: документация БД по ГОСТ, коммиты по задачам, сборка релизов, стиль Python-кода",
   "author": {
     "name": "Oleg Yakushev"

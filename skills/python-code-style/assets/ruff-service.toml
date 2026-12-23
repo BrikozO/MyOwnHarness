@@ -16,13 +16,12 @@
 
 line-length = 120
 indent-width = 4
-extend-exclude = ["local-settings.py", "settings.py"]
 
 [lint]
 select = [
     "E", "W", "F",              # pycodestyle, pyflakes
     "B", "RUF", "SIM", "C4",    # bugbear, ruff-specific, simplify, comprehensions
-    "FAST", "ASYNC",            # FastAPI, async pitfalls
+    "ASYNC",                    # async pitfalls
     "N", "I", "UP",             # naming, import sorting, modern syntax for the target version
     "ANN",                      # mandatory annotations, no Any in signatures
     "FBT",                      # boolean flags must be keyword-only
@@ -47,15 +46,15 @@ ignore = [
     # Docstrings are optional in services; format is still checked when present.
     "D100", "D101", "D102", "D103", "D104", "D105", "D106", "D107",
 ]
-extend-safe-fixes = ["FAST"]
 # Cyrillic letters that Ruff treats as Latin letters or digits (RUF001-RUF003); without this
 # list, one-letter Russian words and abbreviations such as `г.` are reported.
 allowed-confusables = [
     "а", "б", "г", "е", "о", "р", "с", "у", "х",
     "А", "В", "Е", "З", "К", "М", "Н", "О", "Р", "С", "Т", "У", "Х", "Ь",
 ]
-# Projects on loguru: uncomment so that the `G` rules (f-strings in log calls) check it too.
-# logger-objects = ["loguru.logger"]
+# If the project's logger is not the standard `logging`, list it here so that the `G` rules
+# (pre-formatted log messages) check its calls too, for example:
+# logger-objects = ["myproject.log.logger"]
 
 [lint.per-file-ignores]
 "tests/**" = ["PLR2004", "D", "INP001"]

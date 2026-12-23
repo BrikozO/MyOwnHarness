@@ -9,7 +9,7 @@
 | [`write-db-doc`](skills/write-db-doc/SKILL.md) | Да | Да | Описание БД на русском по ГОСТ, словарь данных и ER-диаграмма из DDL |
 | [`commit-push-task`](skills/commit-push-task/SKILL.md) | Да | Да | Коммит `Resolve: #N` со списком изменений, push и обновление существующего MR/PR |
 | [`release-tag`](skills/release-tag/SKILL.md) | Да | Да | Анализ изменений, SemVer, проверка OpenAPI, русские release notes; публикация только по запросу на реальный релиз |
-| [`python-code-style`](skills/python-code-style/SKILL.md) | Да | Да | Стиль production-кода на Python: типизация, DDD-слои, исключения, async, логирование, тесты; готовые конфиги Ruff для сервисов и библиотек |
+| [`python-code-style`](skills/python-code-style/SKILL.md) | Да | Да | Стиль Python-кода без привязки к фреймворкам и архитектуре: типизация, контейнеры данных, импорты, исключения, async, логирование, тесты; готовые конфиги Ruff для сервисов и библиотек |
 | [`mtuci-design-system`](design-systems/mtuci-design-system/README.md) | Ресурсы | Ресурсы | Общие токены, шрифты, компоненты и изображения для презентаций МТУСИ |
 | [`lofi-plan`](platforms/claude/lofi-plan/README.md) | Отдельный мод | Нет | Прогресс формирования и выполнения плана под полем ввода |
 | [`lofi-usage`](platforms/claude/lofi-usage/README.md) | Отдельный мод | Нет | Контекст и лимиты 5h/7d над полем ввода |
@@ -55,7 +55,7 @@ MyOwnHarness/
 └── README.md
 ```
 
-Корневой `plugin.json` следует [спецификации Agent Plugins](https://agent-plugins.org/schemas/1.0.0/plugin.schema.json). Общие скиллы обнаруживаются в стандартном `skills/` без поля `skills` в переносимом манифесте. `.claude-plugin/plugin.json` сохраняет метаданные для Claude Code. Имя обоих манифестов — `my-own-harness`, версия — `0.2.0`; при выпуске новой версии их нужно обновлять согласованно. Корневой плагин не объявляет зависимости от модов, MCP-серверы или хуки. Вложенные пакеты в `platforms/` не являются его компонентами.
+Корневой `plugin.json` следует [спецификации Agent Plugins](https://agent-plugins.org/schemas/1.0.0/plugin.schema.json). Общие скиллы обнаруживаются в стандартном `skills/` без поля `skills` в переносимом манифесте. `.claude-plugin/plugin.json` сохраняет метаданные для Claude Code. Имя обоих манифестов — `my-own-harness`, версия — `0.3.0`; при выпуске новой версии их нужно обновлять согласованно. Корневой плагин не объявляет зависимости от модов, MCP-серверы или хуки. Вложенные пакеты в `platforms/` не являются его компонентами.
 
 ## Установка основных скиллов в Claude Code
 
