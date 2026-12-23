@@ -1,19 +1,9 @@
 # Naming
 
-PEP 8 casing is checked by ruff `N`. This file covers what a linter cannot check: whether a
-name says what the thing is.
-
-## Casing
-
-| Kind | Style | Example |
-|---|---|---|
-| Modules, packages | short `snake_case` nouns | `employees.py`, `environment.py` |
-| Functions, methods, variables | `snake_case` | `calculate_bonus`, `hired_on` |
-| Classes | `PascalCase` nouns | `Employee`, `EmployeesRepository` |
-| Exceptions | `PascalCase` ending in `Error` | `InvalidPeriodError` |
-| Constants | `UPPER_SNAKE_CASE`, `Final` | `_MAX_RETRIES: Final = 3` |
-| Type parameters | short `PascalCase` | `T`, `KeyT`, `ResultT` |
-| Private names | leading underscore | `_EnvReader`, `_build_index` |
+PEP 8 naming conventions (casing, the `Error` suffix of exceptions, a leading underscore for
+private names) are not repeated here: they apply as they are, and ruff `N` and `E741` check
+most of them. This file covers only what neither PEP 8 nor ruff checks: whether a name says what the
+thing is.
 
 ## What names say
 
@@ -37,7 +27,8 @@ name says what the thing is.
   functions. A `utils/` package is fine when each module in it has a specific name and job
   (`utils/receive.py`, `utils/transaction.py`).
 - **Short and single-letter names** only in a very small scope: a comprehension variable, a
-  short lambda, `i` in a two-line loop, type parameters (`T`).
+  short lambda, `i` in a two-line loop, type parameters (`T`). Ruff `E741` catches only the
+  ambiguous letters `l`, `O` and `I`, not short names in general.
 
 ## Protocols, implementations, async functions
 

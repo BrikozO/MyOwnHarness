@@ -21,23 +21,7 @@ formatter enforce most of it; the rest is on the author. Deliberate deviations:
 - line length 120 instead of 79;
 - single quotes for strings (PEP 8 allows either, as long as it is consistent).
 
-Module layout, in PEP 8 order:
-
-1. module docstring;
-2. `from __future__` imports, if any;
-3. module-level dunders (`__all__`, only in `__init__.py`);
-4. imports: standard library, third-party, local, separated by blank lines;
-5. constants;
-6. everything else.
-
-PEP 8 points that linters miss and that are easy to forget:
-
-- `if not employees:` instead of `if len(employees) == 0:`; `x is None` / `x is not None`;
-  `isinstance(x, T)` instead of `type(x) == T`;
-- `name.startswith('...')` / `name.endswith('...')` instead of slicing;
-- `return None` stated explicitly when a function that returns values in some branches
-  returns nothing in another;
-- consistent naming and layout inside a module; when in doubt, match the surrounding code.
+The rest of this skill only adds to PEP 8 and does not repeat it.
 
 ## Workflow
 
@@ -175,8 +159,8 @@ ask.
 
 ### Exceptions → `references/exceptions.md`
 
-- The project's own exception classes under a common base, names ending in `Error`; no bare
-  `Exception`, no generic built-ins for situations the project has its own class for.
+- The project's own exception classes under a common base; no bare `Exception`, no generic
+  built-ins for situations the project has its own class for.
 - `raise ... from err` inside `except`; third-party exceptions are wrapped where the library
   is used.
 - Minimal `try`, catch only where the error can be handled, no `except: pass`.

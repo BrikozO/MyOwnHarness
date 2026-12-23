@@ -12,7 +12,6 @@
   common base class (`class ReportError(Exception)` with subclasses such as
   `ReportNotFoundError`). Follow the hierarchy the project already has; for new code, add
   subclasses to it rather than a parallel one.
-- Names end with `Error` (ruff `N818`).
 - Exception messages are in English.
 
 ## Raising
